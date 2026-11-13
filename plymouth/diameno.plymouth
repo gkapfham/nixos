@@ -14,8 +14,6 @@ ProgressBarWidth=720
 ProgressBarHeight=10
 ProgressBarBackgroundColor=0x444444
 ProgressBarForegroundColor=0xa569a5
-HorizontalAlignment=.5
-VerticalAlignment=.49
 DialogHorizontalAlignment=.5
 DialogVerticalAlignment=.52
 MessageBelowAnimation=true
@@ -25,15 +23,15 @@ MonospaceFont=Maple Mono NF 12
 
 [boot-up]
 UseProgressBar=true
-UseAnimation=true
+UseAnimation=false
 UseEndAnimation=false
 
 [shutdown]
 UseProgressBar=true
-UseAnimation=true
+UseAnimation=false
 UseEndAnimation=false
 
 [reboot]
 UseProgressBar=true
-UseAnimation=true
+UseAnimation=false
 UseEndAnimation=false
