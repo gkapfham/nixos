@@ -14,6 +14,9 @@ let
   # the progress bar and the LUKS password dialog; the background and
   # spinner are generated from the same wallpaper that seeds LightDM and
   # from Plymouth's own assets.  Rebuild after changing media/wallpaper.png.
+  # Use the ImageMagick 7 front-end ("magick <cmd>") rather than the
+  # legacy convert/mogrify/identify wrappers, which print deprecation
+  # warnings.
   plymouthTheme = pkgs.stdenvNoCC.mkDerivation {
     pname = "diameno-plymouth-theme";
     version = "1.0.0";
@@ -33,26 +36,16 @@ let
       # The two-step plugin loads these dialog assets from ImageDir.
       # Reuse Plymouth's script theme and scale them for the 2.2K panel.
       install -m 644 ${pkgs.plymouth}/share/plymouth/themes/script/{box,bullet,entry,lock}.png "$themeDir/"
-      mogrify -resize 200% "$themeDir"/{box,bullet,entry,lock}.png
+      magick mogrify -resize 100% "$themeDir"/{box,bullet,entry,lock}.png
 
-      # Reuse Plymouth's spinner frames at the theme's scale.
-      for frame in $(seq -f '%04g' 1 30); do
-        convert ${pkgs.plymouth}/share/plymouth/themes/spinner/throbber-$frame.png \
-          -resize 400% "$themeDir/throbber-$frame.png"
-      done
+      # No throbber (spinner) frames are installed: the theme only draws
+      # the progress bar, and the two-step plugin treats the animation as
+      # optional ("this theme has no throbber").
 
-      # Match the seeded LightDM wallpaper, dimmed for contrast.  The
-      # NixOS mark is composited in so it scales with the background on
-      # any panel; rebuild after changing media/wallpaper.png.
-      wallpaper=${./media/wallpaper.png}
-      wallpaperHeight=$(identify -format '%h' "$wallpaper")
-      logoY=$(( wallpaperHeight * 35 / 100 - 128 ))
-      convert "$wallpaper" \
-        -fill '#1c1c1c' -colorize 35% \
-        \( ${pkgs.nixos-icons}/share/icons/hicolor/256x256/apps/nix-snowflake-white.png \
-           -resize 256x256 \) \
-        -gravity North -geometry +0+$logoY -composite \
-        "$themeDir/background.png"
+      # Match the seeded LightDM wallpaper at its original brightness.
+      # There is no logo or other overlay: the wallpaper alone scales to any
+      # panel. Rebuild after changing media/wallpaper.png.
+      cp ${./media/wallpaper.png} "$themeDir/background.png"
 
       substituteInPlace "$themeDir/diameno.plymouth" \
         --replace-fail '@THEME_DIR@' "$themeDir"
@@ -141,6 +134,24 @@ in
     font = "${pkgs.maple-mono.NF}/share/fonts/truetype/MapleMono-NF-Regular.ttf";
   };
   boot.consoleLogLevel = 3;
+
+  # Hand the boot splash over to lightdm instead of terminating it from
+  # multi-user.target.  lightdm reuses Plymouth's VT (nixpkgs sets
+  # "minimum-vt = 1" in lightdm.conf) and runs "plymouth quit
+  # --retain-splash" as soon as its X server reports ready, so the boot
+  # wallpaper stays on screen until the greeter paints over it.  Quitting
+  # Plymouth from multi-user.target instead tore the splash down ~0.7s
+  # before display-manager.service started (see "unexpectedly disconnected
+  # from boot status daemon" in the journal), which is the flash of bare
+  # console before the greeter.
+  #
+  # plymouth-quit-wait is disabled for the same reason: "plymouth --wait"
+  # does not return until the daemon exits, so leaving it wanted by
+  # multi-user.target would block graphical.target -- and therefore the
+  # display manager that performs the quit -- forever.  This mirrors what
+  # the GDM module does in nixpkgs.
+  systemd.services.plymouth-quit.wantedBy = lib.mkForce [ ];
+  systemd.services.plymouth-quit-wait.wantedBy = lib.mkForce [ ];
 
   # Linux kernel: two options, with the second one being useful
   # when there are problems with the latest kernel and thus there
