@@ -477,16 +477,16 @@ in
   # that includes support for i3 and pulseaudio; note
   # that if this configuration does not exist then
   # the default polybar configuration will not work
-  nixpkgs.config = {
-    packageOverrides = pkgs: rec {
-      polybar = pkgs.polybar.override {
-        i3Support = true;
-        pulseSupport = true;
-      };
-      # Use unstable auto-cpufreq to match Python 3.14 and avoid collision warnings
-      # auto-cpufreq = (import <nixos-unstable> { }).auto-cpufreq;
-    };
-  };
+  # nixpkgs.config = {
+  #   packageOverrides = pkgs: rec {
+  #     polybar = pkgs.polybar.override {
+  #       i3Support = true;
+  #       pulseSupport = true;
+  #     };
+  #     # Use unstable auto-cpufreq to match Python 3.14 and avoid collision warnings
+  #     # auto-cpufreq = (import <nixos-unstable> { }).auto-cpufreq;
+  #   };
+  # };
 
   # Enable the use of the GTK3 theme
   # for any programs running QT; this
