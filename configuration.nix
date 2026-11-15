@@ -702,7 +702,7 @@ in
       discord
       firefox
       lynx
-      qutebrowser
+      # qutebrowser
       w3m
       weylus
       # desktop
@@ -741,7 +741,7 @@ in
       adwaita-qt
       fluent-gtk-theme
       # utilities
-      atuin
+      # atuin
       bore-cli
       fasd
       fd
