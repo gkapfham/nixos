@@ -163,6 +163,7 @@ in
     quarto-with-custom-python-packages
     neovim-with-custom-python-packages
     unstable.ast-grep
+    unstable.atuin
     # unstable.auto-cpufreq
     unstable.basedpyright
     unstable.dwt1-shell-color-scripts
