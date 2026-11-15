@@ -10,6 +10,56 @@
 let
   lib = pkgs.lib;
 
+  # Graphical boot/shutdown theme.  Plymouth's two-step plugin supplies
+  # the progress bar and the LUKS password dialog; the background and
+  # spinner are generated from the same wallpaper that seeds LightDM and
+  # from Plymouth's own assets.  Rebuild after changing media/wallpaper.png.
+  # Use the ImageMagick 7 front-end ("magick <cmd>") rather than the
+  # legacy convert/mogrify/identify wrappers, which print deprecation
+  # warnings.
+  plymouthTheme = pkgs.stdenvNoCC.mkDerivation {
+    pname = "diameno-plymouth-theme";
+    version = "1.0.0";
+
+    src = ./plymouth;
+
+    nativeBuildInputs = [ pkgs.imagemagick ];
+
+    installPhase = ''
+      runHook preInstall
+
+      themeDir=$out/share/plymouth/themes/diameno
+      mkdir -p "$themeDir"
+      cp -a ./. "$themeDir"/
+      chmod -R u+w "$themeDir"
+
+      # The two-step plugin loads these dialog assets from ImageDir.
+      # Reuse Plymouth's script theme and scale them for the 2.2K panel.
+      install -m 644 ${pkgs.plymouth}/share/plymouth/themes/script/{box,bullet,entry,lock}.png "$themeDir/"
+      magick mogrify -resize 100% "$themeDir"/{box,bullet,entry,lock}.png
+
+      # No throbber (spinner) frames are installed: the theme only draws
+      # the progress bar, and the two-step plugin treats the animation as
+      # optional ("this theme has no throbber").
+
+      # Match the seeded LightDM wallpaper at its original brightness.
+      # There is no logo or other overlay: the wallpaper alone scales to any
+      # panel. Rebuild after changing media/wallpaper.png.
+      cp ${./media/wallpaper.png} "$themeDir/background.png"
+
+      substituteInPlace "$themeDir/diameno.plymouth" \
+        --replace-fail '@THEME_DIR@' "$themeDir"
+
+      runHook postInstall
+    '';
+
+    meta = with lib; {
+      description = "Diameno Plymouth theme for the Framework 13";
+      license = licenses.gpl2Plus;
+      platforms = platforms.linux;
+    };
+  };
+
   # Per-machine secrets (gitignored via .gitignore). Holds values that
   # must not appear in the public repository, e.g. the real XMPP domain
   # for the ejabberd server.
@@ -72,6 +122,37 @@ in
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
+  # Graphical boot and shutdown splash.  The kernel and systemd text is
+  # hidden by "quiet" below; press Esc during boot to see it again.
+  # Plymouth needs systemd in the initrd so the LUKS prompt is graphical
+  # and the splash starts before the encrypted root is unlocked.
+  boot.initrd.systemd.enable = true;
+  boot.plymouth = {
+    enable = true;
+    theme = "diameno";
+    themePackages = [ plymouthTheme ];
+    font = "${pkgs.maple-mono.NF}/share/fonts/truetype/MapleMono-NF-Regular.ttf";
+  };
+  boot.consoleLogLevel = 3;
+
+  # Hand the boot splash over to lightdm instead of terminating it from
+  # multi-user.target.  lightdm reuses Plymouth's VT (nixpkgs sets
+  # "minimum-vt = 1" in lightdm.conf) and runs "plymouth quit
+  # --retain-splash" as soon as its X server reports ready, so the boot
+  # wallpaper stays on screen until the greeter paints over it.  Quitting
+  # Plymouth from multi-user.target instead tore the splash down ~0.7s
+  # before display-manager.service started (see "unexpectedly disconnected
+  # from boot status daemon" in the journal), which is the flash of bare
+  # console before the greeter.
+  #
+  # plymouth-quit-wait is disabled for the same reason: "plymouth --wait"
+  # does not return until the daemon exits, so leaving it wanted by
+  # multi-user.target would block graphical.target -- and therefore the
+  # display manager that performs the quit -- forever.  This mirrors what
+  # the GDM module does in nixpkgs.
+  systemd.services.plymouth-quit.wantedBy = lib.mkForce [ ];
+  systemd.services.plymouth-quit-wait.wantedBy = lib.mkForce [ ];
+
   # Linux kernel: two options, with the second one being useful
   # when there are problems with the latest kernel and thus there
   # is a need to pin the installation to a specific version
@@ -109,6 +190,10 @@ in
     # (the swap code carries the extent map), but this header offset must be
     # recomputed if /swapfile is ever deleted, resized, or recreated.
     "resume_offset=84025344"
+    # Keep the boot text off the screen so the Plymouth splash is visible
+    "quiet"
+    "rd.udev.log_level=3"
+    "rd.systemd.show_status=auto"
     # 2: next — try ASPM performance policy before full off (allows L0s, avoids deep L1)
     # "pcie_aspm.policy=performance"
     # 3: next — global ASPM off (proven fallback from b8451e7, moderate battery cost ~0.5-2W)
@@ -456,16 +541,16 @@ in
   # that includes support for i3 and pulseaudio; note
   # that if this configuration does not exist then
   # the default polybar configuration will not work
-  nixpkgs.config = {
-    packageOverrides = pkgs: rec {
-      polybar = pkgs.polybar.override {
-        i3Support = true;
-        pulseSupport = true;
-      };
-      # Use unstable auto-cpufreq to match Python 3.14 and avoid collision warnings
-      # auto-cpufreq = (import <nixos-unstable> { }).auto-cpufreq;
-    };
-  };
+  # nixpkgs.config = {
+  #   packageOverrides = pkgs: rec {
+  #     polybar = pkgs.polybar.override {
+  #       i3Support = true;
+  #       pulseSupport = true;
+  #     };
+  #     # Use unstable auto-cpufreq to match Python 3.14 and avoid collision warnings
+  #     # auto-cpufreq = (import <nixos-unstable> { }).auto-cpufreq;
+  #   };
+  # };
 
   # Enable the use of the GTK3 theme
   # for any programs running QT; this
