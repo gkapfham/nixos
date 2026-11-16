@@ -905,6 +905,18 @@ in
 
   # Use zsh as the default shell
   programs.zsh.enable = true;
+
+  # Do NOT let the NixOS module emit its own `autoload -U compinit && compinit`
+  # into /etc/zshrc. That caller runs before ~/.zshrc, scans only the system
+  # fpath, and sets `_comp_setup`; znap's precmd hook then skips compinit
+  # entirely (`if ! [[ -v _comp_setup && -f $_comp_dumpfile ]]`), so the user
+  # plugins' fpath is never scanned and zsh-completions' 381 completion files
+  # never register. With this false, znap owns compinit and writes its own dump
+  # at ~/.cache/zsh/compdump after the whole rc has been sourced.
+  # Verified in nixos-26.05: nixos/modules/programs/zsh/zsh.nix:157 and :264.
+  # Revert with `enableGlobalCompInit = true;` + rebuild. See TODO-88dc7fc0.
+  programs.zsh.enableGlobalCompInit = false;
+
   users.defaultUserShell = pkgs.zsh;
 
   # Expose binaries in the Nix store
