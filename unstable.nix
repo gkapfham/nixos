@@ -163,6 +163,7 @@ in
     quarto-with-custom-python-packages
     neovim-with-custom-python-packages
     unstable.ast-grep
+    unstable.atuin
     # unstable.auto-cpufreq
     unstable.basedpyright
     unstable.dwt1-shell-color-scripts
@@ -176,7 +177,7 @@ in
     unstable.fzy
     # unstable.gemini-cli
     unstable.ghostty
-    unstable.github-copilot-cli
+    # unstable.github-copilot-cli
     unstable.google-cloud-sdk
     unstable.gws
     # agent multiplexer that lives in the terminal
@@ -248,7 +249,10 @@ in
     description = "Ghostty";
     wantedBy = [ "graphical-session.target" ];
     requires = [ "dbus.socket" ];
-    after = [ "graphical-session.target" "dbus.socket" ];
+    after = [
+      "graphical-session.target"
+      "dbus.socket"
+    ];
     serviceConfig = {
       Type = "notify-reload";
       ReloadSignal = "SIGUSR2";
