@@ -629,6 +629,7 @@ in
       lsof
       luaformatter
       mdserve
+      treemd
       miniserve
       netscanner
       nix-index
@@ -652,6 +653,7 @@ in
       yazi
       yq-go
       # browsers
+      agent-browser
       brave
       chromium
       discord
