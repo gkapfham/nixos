@@ -24,6 +24,18 @@ let
   };
   unstable = import <nixos-unstable> { config = baseconfig; };
 
+  # Build rustup without nixpkgs' 0001-dynamically-patchelf-binaries.patch.
+  # That patch rewrites every downloaded toolchain to the build-time glibc and
+  # replaces ld.lld with a wrapper that references a rustup store path. Both
+  # references are collected by a later garbage collection, which is why
+  # toolchains kept breaking with "command failed: 'cargo'". Official
+  # toolchains use /lib64/ld-linux-x86-64.so.2, which programs.nix-ld
+  # (configuration.nix) serves from the current system glibc, so they carry no
+  # store references and survive GC and channel updates.
+  rustup-unpatched = unstable.rustup.overrideAttrs (_: {
+    patches = [ ];
+  });
+
   # pin a newer tree-sitter CLI until nixos-unstable catches up.
   # keep this as a separate package identity so it does not override
   # nixpkgs' tree-sitter library package for other derivations.
@@ -193,16 +205,10 @@ in
     unstable.pyrefly
     tree-sitter-latest
     unstable.ruff
-    # Rust toolchain manager. NOTE: nixpkgs' rustup patches downloaded
-    # toolchains against the channel glibc at install time; if garbage
-    # collection later removes that glibc, all toolchain binaries fail
-    # with "error: command failed: 'cargo'". Fix: reinstall the toolchain
-    # and re-add targets/components, e.g.:
-    #   rustup toolchain uninstall stable
-    #   rustup toolchain install stable
-    #   rustup target add wasm32-wasip1   # for building Zellij plugins
-    # See README.md -> "Rust Toolchain Fix" for details.
-    unstable.rustup
+    # Rust toolchain manager, built without nixpkgs' toolchain-patching patch
+    # so downloaded toolchains do not embed Nix store paths. See the note on
+    # rustup-unpatched above and README.md -> "Rust Toolchain Fix".
+    rustup-unpatched
     unstable.treemd
     unstable.ty
     unstable.uv
