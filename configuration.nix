@@ -514,6 +514,17 @@ in
   # that use QT
   environment.sessionVariables = {
     QT_QPA_PLATFORMTHEME = "gtk3";
+
+    # A cargo build hard-codes the glibc store path of the system generation
+    # that performed it as the ELF interpreter. That path belongs to no profile,
+    # so a later system update makes it unreachable and the weekly GC deletes
+    # it; the binary then dies with ENOENT and zsh reports "command not found"
+    # even though `which` still prints the path. Linking against the nix-ld
+    # loader instead follows the current system glibc forever. The variable is
+    # scoped to the native target so wasm32-wasip1 (Zellij plugins) and cross
+    # builds keep their own linker flags.
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS =
+      "-C link-arg=-Wl,--dynamic-linker=/lib64/ld-linux-x86-64.so.2";
   };
 
   # Enable nix-ld so that it is possible
@@ -567,9 +578,67 @@ in
     pkgs."vulkan-loader"
   ];
 
-  # NOTE: nix-ld also lets fresh, unpatched rustup toolchains run against
-  # the current system glibc. If a rustup toolchain breaks after garbage
-  # collection, see README.md -> "Rust Toolchain Fix".
+  # NOTE: nix-ld only intercepts binaries whose ELF interpreter is
+  # /lib64/ld-linux-x86-64.so.2. Binaries built with the Nix toolchain
+  # (everything under ~/.cargo/bin, and nixpkgs' rustup toolchain, which is
+  # patched against the channel glibc at install time) point straight at a
+  # store glibc instead, so nix-ld and the patchelf package cannot rescue them
+  # once garbage collection removes that glibc. See README.md -> "Rust
+  # Toolchain Fix" for the nixpkgs rustup patch that causes the toolchain half.
+  #
+  # This user activation script is the safety net: it runs as gkapfham on
+  # every `nixos-rebuild switch` and at login, and re-points only the binaries
+  # whose recorded interpreter no longer exists. It is idempotent and costs
+  # one readelf per executable while nothing is broken. New `cargo install`
+  # binaries do not need it, because the CARGO_TARGET_*_RUSTFLAGS variable
+  # above links them to the nix-ld loader from the start.
+  system.userActivationScripts.repairNixBuiltElfs = {
+    deps = [ ];
+    text = ''
+      patch_missing_interpreter() {
+        local file interpreter
+        for file in "$@"; do
+          [ -f "$file" ] && [ -x "$file" ] || continue
+          interpreter=$(${pkgs.binutils}/bin/readelf -p .interp "$file" 2>/dev/null \
+            | ${pkgs.gnused}/bin/sed -n 's/^ *\[ *[0-9]*\] *//p' \
+            | ${pkgs.coreutils}/bin/head -n 1)
+          [ -n "$interpreter" ] || continue
+          [ -e "$interpreter" ] && continue
+          echo "repairNixBuiltElfs: $file -> /lib64/ld-linux-x86-64.so.2"
+          ${pkgs.patchelf}/bin/patchelf \
+            --set-interpreter /lib64/ld-linux-x86-64.so.2 "$file" || true
+        done
+        return 0
+      }
+
+      patch_missing_interpreter "$HOME"/.cargo/bin/*
+      patch_missing_interpreter "$HOME"/.rustup/toolchains/*/bin/*
+      patch_missing_interpreter "$HOME"/.rustup/toolchains/*/libexec/*
+      patch_missing_interpreter "$HOME"/.rustup/toolchains/*/lib/rustlib/*/bin/*
+      patch_missing_interpreter "$HOME"/.rustup/toolchains/*/lib/rustlib/*/bin/gcc-ld/*
+      patch_missing_interpreter "$HOME"/.rustup/toolchains/*/lib/rustlib/*/bin/gcc-ld-unwrapped/*
+
+      # nixpkgs' rustup writes the ld-wrapper path of the rustup that
+      # installed the toolchain into gcc-ld/ld.lld. That store path changes
+      # whenever rustup is rebuilt, so a toolchain keeps a reference to a
+      # package it no longer needs. Re-point a dead reference at the rustup
+      # that is installed now; its wrapper is part of the live system closure.
+      rustup_bin=$(command -v rustup || true)
+      [ -n "$rustup_bin" ] || rustup_bin=/run/current-system/sw/bin/rustup
+      rustup_root=$(dirname "$(dirname "$(readlink -f "$rustup_bin")")")
+      ld_wrapper=$rustup_root/nix-support/ld-wrapper.sh
+      if [ -e "$ld_wrapper" ]; then
+        for shim in "$HOME"/.rustup/toolchains/*/lib/rustlib/*/bin/gcc-ld/ld.lld; do
+          [ -f "$shim" ] || continue
+          old_wrapper=$(${pkgs.gnugrep}/bin/grep -o '/nix/store/[0-9a-z]*-rustup-[0-9.]*/nix-support/ld-wrapper\.sh' "$shim" | ${pkgs.coreutils}/bin/head -n 1)
+          [ -n "$old_wrapper" ] || continue
+          [ -e "$old_wrapper" ] && continue
+          echo "repairNixBuiltElfs: $shim -> $ld_wrapper"
+          ${pkgs.gnused}/bin/sed -i "s|$old_wrapper|$ld_wrapper|" "$shim" || true
+        done
+      fi
+    '';
+  };
 
   # Note: some packages are not installed in either the user
   # or the system profile and are instead installed through
