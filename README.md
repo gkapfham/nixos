@@ -177,7 +177,7 @@ initrd.  If you change the wallpaper permanently, update
 
 - Automatic garbage collection enabled
 - Weekly cleanup of old generations
-- ⚠️ Weekly GC can break rustup toolchains (removes the glibc they were patched against) — see [Rust Toolchain Fix](#-rust-toolchain-fix)
+- ⚠️ Weekly GC can break rustup toolchains and `cargo install` binaries (they embed store paths from the generation that built them) — see [Rust Toolchain Fix](#-rust-toolchain-fix)
 
 ## 🛠️ Rust Toolchain Fix
 
@@ -202,6 +202,28 @@ rustup toolchain install stable
 rustup target add wasm32-wasip1      # needed for building Zellij plugins
 rustup component add rust-analyzer   # only if you use it from the toolchain
 ```
+
+### Automatic repair at activation
+
+`configuration.nix` now repairs two separate kinds of GC pinning, so a
+`kix`/`ukix` switch (or a login) is usually enough and the reinstall above
+is only a fallback:
+
+- `system.userActivationScripts.repairNixBuiltElfs` runs as `gkapfham` on
+every activation. It re-points any ELF in `~/.cargo/bin` or `~/.rustup`
+whose interpreter no longer exists at the nix-ld loader
+(`/lib64/ld-linux-x86-64.so.2`), and it rewrites a `gcc-ld/ld.lld` shim
+that still references the ld-wrapper of a rustup build that is gone. Both
+steps are idempotent and do nothing on a healthy system.
+- `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS` makes every new native
+`cargo install`/`cargo build` link against `/lib64/ld-linux-x86-64.so.2`
+from the start, so those binaries do not depend on a store glibc at all.
+The variable is target-scoped, so `wasm32-wasip1` (Zellij plugins) is
+unaffected.
+
+This is a safety net, not a substitute for packaging: a tool that is built
+with `rustPlatform.buildRustPackage` in this repository is part of the
+system generation closure and needs neither the flag nor the repair.
 
 - See [NixOS/nixpkgs#473661](https://github.com/NixOS/nixpkgs/issues/473661)
   for the upstream discussion of this issue.
