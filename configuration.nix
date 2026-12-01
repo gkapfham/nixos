@@ -523,8 +523,7 @@ in
     # loader instead follows the current system glibc forever. The variable is
     # scoped to the native target so wasm32-wasip1 (Zellij plugins) and cross
     # builds keep their own linker flags.
-    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS =
-      "-C link-arg=-Wl,--dynamic-linker=/lib64/ld-linux-x86-64.so.2";
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS = "-C link-arg=-Wl,--dynamic-linker=/lib64/ld-linux-x86-64.so.2";
   };
 
   # Enable nix-ld so that it is possible
