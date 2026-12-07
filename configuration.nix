@@ -79,9 +79,10 @@ in
 
   # Graphical boot and shutdown splash.  The kernel and systemd text is
   # hidden by "quiet" below; press Esc during boot to see it again.
-  # Plymouth needs systemd in the initrd so the LUKS prompt is graphical
-  # and the splash starts before the encrypted root is unlocked.
-  boot.initrd.systemd.enable = true;
+  # The initrd is always systemd-based as of NixOS 26.11 (scripted stage 1
+  # was removed and boot.initrd.systemd.enable no longer exists), so the
+  # LUKS prompt is graphical and the splash starts before the encrypted
+  # root is unlocked.
   boot.plymouth = {
     enable = true;
     theme = "diameno";
@@ -276,10 +277,9 @@ in
   # its own. 10 s is still generous for units that do respect SIGTERM.
   #
   # Note: NixOS already emits the `[Manager]` header into
-  # /etc/systemd/user.conf, so extraConfig carries only the setting itself.
-  systemd.user.extraConfig = ''
-    DefaultTimeoutStopSec=10s
-  '';
+  # /etc/systemd/user.conf, so settings.Manager carries only the setting
+  # itself. (`systemd.user.extraConfig` was removed in NixOS 26.11.)
+  systemd.user.settings.Manager.DefaultTimeoutStopSec = "10s";
 
   # Enable power-profiles-daemon service
   services.tlp.enable = false;
@@ -812,8 +812,6 @@ in
     aspell
     autorandr
     aspellDicts.en
-    aspellDicts.en-computers
-    aspellDicts.en-science
     bibtool
     bottom
     brightnessctl
