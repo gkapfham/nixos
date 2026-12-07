@@ -60,18 +60,18 @@ Think about the following issues before adopting this NixOS configuration:
 ### Graphical boot splash
 
 The `diameno` Plymouth theme lives in `plymouth/` and is built by the
-`plymouthTheme` derivation in `configuration.nix`.  It uses Plymouth's
+`plymouthTheme` derivation in `configuration.nix`. It uses Plymouth's
 `two-step` plugin, which provides the progress bar and the LUKS password
-dialog.  The background is generated from `media/wallpaper.png`, the same
+dialog. The background is generated from `media/wallpaper.png`, the same
 default image that seeds the LightDM login screen, so the splash matches
-the login screen after a rebuild.  The NixOS mark is composited into the
+the login screen after a rebuild. The NixOS mark is composited into the
 background, and the progress bar uses the same purple accent as Polybar
-and Quickshell (`#a569a5`).  The font is Maple Mono NF, matching the
+and Quickshell (`#a569a5`). The font is Maple Mono NF, matching the
 terminal and greeter.
 
 Plymouth runs before the encrypted root is unlocked, so it cannot read
 `/var/lib/wallpaper/current.png`; it can only use the image built into the
-initrd.  If you change the wallpaper permanently, update
+initrd. If you change the wallpaper permanently, update
 `media/wallpaper.png` and rebuild.
 
 ## 🐧 Linux Kernel
@@ -177,7 +177,9 @@ initrd.  If you change the wallpaper permanently, update
 
 - Automatic garbage collection enabled
 - Weekly cleanup of old generations
-- ⚠️ Weekly GC can break rustup toolchains and `cargo install` binaries (they embed store paths from the generation that built them) — see [Rust Toolchain Fix](#-rust-toolchain-fix)
+- ⚠️ Weekly GC can break rustup toolchains and `cargo install` binaries (they
+embed store paths from the generation that built them) — see [Rust Toolchain
+Fix](#-rust-toolchain-fix)
 
 ## 🛠️ Rust Toolchain Fix
 
