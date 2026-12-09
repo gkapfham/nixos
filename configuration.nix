@@ -189,6 +189,29 @@ in
   services.logind.settings.Login.HandleLidSwitchExternalPower = "suspend";
   services.logind.settings.Login.HandleLidSwitchDocked = "suspend";
 
+  # Resume from suspend performs a modeset, and a modeset resets the CRTC
+  # colour transform matrix (CTM) that `saturate` writes, so the display
+  # saturation set by i3 at session start is lost on every lid close. This
+  # unit re-applies it. It runs as gkapfham with the session's DISPLAY and
+  # Xauthority, and doing nothing if the CTM already matches is harmless.
+  #
+  # %h cannot be used in ExecStart here: in a system unit it expands to
+  # /root, the home of the service manager, not of User=.
+  systemd.services.saturate-resume = {
+    description = "Re-apply display saturation after resume";
+    after = [ "suspend.target" "hibernate.target" "hybrid-sleep.target" ];
+    wantedBy = [ "suspend.target" "hibernate.target" "hybrid-sleep.target" ];
+    environment = {
+      DISPLAY = ":0";
+      XAUTHORITY = "/home/gkapfham/.Xauthority";
+    };
+    serviceConfig = {
+      Type = "oneshot";
+      User = "gkapfham";
+      ExecStart = "/home/gkapfham/.local/bin/saturate 1.15";
+    };
+  };
+
   # Configure the automatic mounting of external
   # USB drives; note that they are mounted according
   # to the user that is active, meaning that it can
