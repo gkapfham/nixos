@@ -38,6 +38,7 @@ Think about the following issues before adopting this NixOS configuration:
 - [📦 System Packages](#-system-packages)
 - [🔒 Security](#-security)
 - [🗑️ Garbage Collection](#-garbage-collection)
+- [🔁 Upgrading NixOS](#-upgrading-nixos)
 - [🛠️ Rust Toolchain Fix](#-rust-toolchain-fix)
 - [📅 System State Version](#-system-state-version)
 - [🖥️ Hardware Configuration](#-hardware-configuration)
@@ -180,6 +181,135 @@ initrd. If you change the wallpaper permanently, update
 - ⚠️ Weekly GC can break rustup toolchains and `cargo install` binaries (they
 embed store paths from the generation that built them) — see [Rust Toolchain
 Fix](#-rust-toolchain-fix)
+
+## 🔁 Upgrading NixOS
+
+This system is **channel-based, not flake-based**, and `kix`/`ukix` drive it
+through `nh`. Two things determine what an upgrade actually picks up:
+
+- the **root** channel profile at
+  `/nix/var/nix/profiles/per-user/root/channels`, because `nh os switch`
+  re-elevates itself with `sudo`, so `<nixpkgs>`, `<nixos-hardware>` and
+  `<nixos-unstable>` are all resolved as root;
+- this repository, selected with
+  `-I nixos-config=/home/gkapfham/configure/nixos/configuration.nix`.
+
+### Check what is installed now
+
+```bash
+nixos-version            # running release, e.g. 26.11.937.dd3cfcafd316
+sudo nix-channel --list  # the channels that actually matter
+```
+
+The expected output on this machine is:
+
+```text
+nixos           https://channels.nixos.org/nixos-26.11
+nixos-hardware  https://github.com/NixOS/nixos-hardware/archive/master.tar.gz
+nixos-unstable  https://channels.nixos.org/nixos-unstable
+unstable        https://channels.nixos.org/nixos-unstable   # legacy, unused
+```
+
+> `nix-channel --list` **without** `sudo` prints a stale per-user profile
+> (currently `nixos-24.05`) that has nothing to do with the running system.
+> Read it only as a source of confusion.
+
+### Routine update, same release
+
+```bash
+ukix
+```
+
+That alias performs both halves of an update:
+
+```bash
+sudo nix-channel --update && nh os switch -f '<nixpkgs/nixos>' \
+  -- -I nixos-config=/home/gkapfham/configure/nixos/configuration.nix
+```
+
+`kix` is the same switch **without** the channel refresh. Use it after editing
+files in this repository, when newer packages from the channel are not wanted.
+
+`nh --update` is deliberately not used: it only updates flake inputs and
+prints `! Only flake installables can be updated, file is not supported` for a
+channel-based configuration.
+
+### Release upgrade (for example 26.05 to 26.11)
+
+`nix-channel --add` with the name of an existing channel replaces that channel
+in place, so a release upgrade is just these commands:
+
+```bash
+# 1. Repoint <nixpkgs> at the new release
+sudo nix-channel --add https://channels.nixos.org/nixos-26.11 nixos
+
+# 2. Make sure both helper channels exist (skip if --list shows them)
+sudo nix-channel --add \
+  https://github.com/NixOS/nixos-hardware/archive/master.tar.gz nixos-hardware
+sudo nix-channel --add https://channels.nixos.org/nixos-unstable nixos-unstable
+
+# 3. Download every channel tarball
+sudo nix-channel --update
+
+# 4. Build and switch
+ukix
+```
+
+Step 3 is already part of `ukix`, so step 4 on its own would also fetch the new
+`nixos` channel. Running 3 first just shows the download finishing before the
+much longer build begins.
+
+Then reboot, because the kernel, initrd, AMD microcode and Plymouth theme only
+change once the new generation boots:
+
+```bash
+sudo reboot
+```
+
+### Release-upgrade checklist
+
+- Read the release notes first:
+  <https://nixos.org/manual/nixos/stable/release-notes>
+- Commit or stash this repository so the build diff is reviewable.
+- Do **not** touch `system.stateVersion` (still `23.11`). It records the
+  release that created the stateful data on disk and is intentionally
+  independent of the channel.
+- Keep the channel name exactly `nixos`, because both `<nixpkgs>` and
+  `<nixpkgs/nixos>` resolve through it.
+- `nixos-hardware` tracks `master`, so every upgrade also advances the
+  Framework 13 hardware module. If a build fails inside that module, pin the
+  channel to a tagged tarball instead of `master` and rebuild.
+
+After the reboot, confirm the result:
+
+```bash
+nixos-version              # the new release
+sudo nix-channel --list    # channels point where expected
+systemctl --failed         # nothing red
+```
+
+### Rolling back
+
+Generations survive for 60 days (`nix.gc` in `configuration.nix`), so a bad
+upgrade is recoverable from a shell or from the boot menu:
+
+```bash
+nh os info                             # list generations
+sudo nixos-rebuild switch --rollback   # or: nh os rollback
+```
+
+At startup, pick an older generation in the systemd-boot menu instead.
+
+### Optional cleanup
+
+Nothing in this repository references the legacy `unstable` channel; only
+`<nixos-unstable>` is imported by `unstable.nix`. That channel therefore makes
+every `nix-channel --update` download the unstable tarball twice:
+
+```bash
+grep -rn "<unstable>" *.nix   # expect no matches
+sudo nix-channel --remove unstable
+```
 
 ## 🛠️ Rust Toolchain Fix
 
